@@ -132,16 +132,18 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
         prefs.lastWasTune = true
     }
 
-    /** Flip to the channel before this one (and back again next time). */
+    /**
+     * Flip to the channel before this one, using the TV's own Previous Channel button.
+     * It flips back and forth reliably and also knows about changes made with the regular remote.
+     */
     private fun previousChannel(): String {
+        ensureLiveTv()
+        tv.key("KEY_PRECH")
+        prefs.lastWasTune = true
         val prev = prefs.chanPrevious
-        if (prev.isEmpty() || prefs.chanCurrent.isEmpty()) {
-            ensureLiveTv(); tv.key("KEY_PRECH")
-            prefs.lastWasTune = true
-            return "Back to the last channel."
-        }
-        tuneTo(prev)
-        return "Back to channel $prev."
+        prefs.chanPrevious = prefs.chanCurrent
+        prefs.chanCurrent = prev
+        return "Previous channel."
     }
 
     private fun spokenChannel(c: ListedChannel): String {
