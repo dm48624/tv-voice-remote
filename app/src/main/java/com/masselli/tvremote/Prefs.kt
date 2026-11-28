@@ -101,6 +101,16 @@ class Prefs(context: Context) {
     var powerOnMethod: Int
         get() = p.getInt("powerOnMethod", -1)
         set(v) { p.edit().putInt("powerOnMethod", v).apply() }
+    /** The channel the app last put on, the one before it, and whether the last command was a channel change. */
+    var chanCurrent: String
+        get() = str("chanCurrent")
+        set(v) { put("chanCurrent", v) }
+    var chanPrevious: String
+        get() = str("chanPrevious")
+        set(v) { put("chanPrevious", v) }
+    var lastWasTune: Boolean
+        get() = p.getBoolean("lastWasTune", false)
+        set(v) { p.edit().putBoolean("lastWasTune", v).apply() }
     var speak: Boolean
         get() = p.getBoolean("speak", true)
         set(v) { p.edit().putBoolean("speak", v).apply() }

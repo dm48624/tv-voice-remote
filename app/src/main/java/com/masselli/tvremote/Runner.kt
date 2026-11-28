@@ -49,7 +49,13 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
         "Something went wrong: ${e.message ?: e.javaClass.simpleName}"
     }
 
-    private fun exec(c: Command): String = when (c) {
+    private fun exec(c: Command): String {
+        val afterTune = prefs.lastWasTune
+        prefs.lastWasTune = false
+        return execInner(c, afterTune)
+    }
+
+    private fun execInner(c: Command, afterTune: Boolean): String = when (c) {
         is Command.Volume -> {
             repeat(c.steps) {
                 tv.key(if (c.up) "KEY_VOLUP" else "KEY_VOLDOWN")
@@ -61,10 +67,12 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
         is Command.ChannelStep -> {
             ensureLiveTv()
             tv.key(if (c.up) "KEY_CHUP" else "KEY_CHDOWN")
+            if (prefs.chanCurrent.isNotEmpty()) prefs.chanPrevious = prefs.chanCurrent
+            prefs.chanCurrent = ""
             if (c.up) "Channel up." else "Channel down."
         }
-        is Command.PreviousChannel -> { ensureLiveTv(); tv.key("KEY_PRECH"); "Back to the last channel." }
-        is Command.Tune -> {
+        is Command.PreviousChannel -> previousChannel()
+        is Command.Tune -> run {
             c.partial?.let { said ->
                 listings.channelNamedExactly(said)?.let { exact ->
                     if (exact.number != c.number) {
@@ -73,11 +81,11 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
                     }
                 }
             }
-            ensureLiveTv()
-            typeChannel(c.number)
+            tuneTo(c.number)
             "Going to " + (c.name ?: "channel ${c.number}") + "."
         }
-        is Command.Key -> nav(c)
+        // Right after a channel change, "go back" flips to the channel before it.
+        is Command.Key -> if (c.nav == Nav.BACK && c.times == 1 && afterTune && prefs.mode == "tv") previousChannel() else nav(c)
         is Command.BackToTv -> goBackToTv()
         is Command.SwitchInput -> when (c.source) {
             Source.ROKU -> {
@@ -117,6 +125,23 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
     private fun tuneTo(number: String) {
         ensureLiveTv()
         typeChannel(number)
+        if (prefs.chanCurrent != number) {
+            if (prefs.chanCurrent.isNotEmpty()) prefs.chanPrevious = prefs.chanCurrent
+            prefs.chanCurrent = number
+        }
+        prefs.lastWasTune = true
+    }
+
+    /** Flip to the channel before this one (and back again next time). */
+    private fun previousChannel(): String {
+        val prev = prefs.chanPrevious
+        if (prev.isEmpty() || prefs.chanCurrent.isEmpty()) {
+            ensureLiveTv(); tv.key("KEY_PRECH")
+            prefs.lastWasTune = true
+            return "Back to the last channel."
+        }
+        tuneTo(prev)
+        return "Back to channel $prev."
     }
 
     private fun spokenChannel(c: ListedChannel): String {
