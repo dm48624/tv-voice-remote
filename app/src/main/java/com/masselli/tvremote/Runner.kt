@@ -78,6 +78,7 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
             "Going to " + (c.name ?: "channel ${c.number}") + "."
         }
         is Command.Key -> nav(c)
+        is Command.BackToTv -> goBackToTv()
         is Command.SwitchInput -> when (c.source) {
             Source.ROKU -> {
                 switchToRoku(force = true)
@@ -311,6 +312,27 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
         }
         prefs.mode = "roku"
         Thread.sleep(1500)
+    }
+
+    /** "Go back": from the Roku, return to live TV (the last channel watched there). */
+    private fun goBackToTv(): String {
+        ensureLiveTv(force = true)
+        return "Back to live TV."
+    }
+
+    private fun samsungSearch(query: String, prefix: String = ""): String {
+        prefs.lastSearch = query
+        tv.runRecipe(prefs.samsungSearchKeys)
+        tv.typeText(query)
+        prefs.mode = "tv"
+        return prefix + "Searching the Samsung for $query. If it's not there, say: try the Roku."
+    }
+
+    private fun rokuSearch(query: String): String {
+        prefs.lastSearch = query
+        switchToRoku()
+        roku.search(query)
+        return "Searching the Roku for $query."
     }
 
     private fun go(target: String): String {

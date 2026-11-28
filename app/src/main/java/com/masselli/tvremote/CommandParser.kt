@@ -6,7 +6,7 @@ enum class Nav { HOME, BACK, OK, UP, DOWN, LEFT, RIGHT, PLAY, PAUSE, STOP, REWIN
 enum class Source { ROKU, ANTENNA }
 
 sealed class Command {
-    data class Key(val nav: Nav, val times: Int = 1) : Command()
+    data class Key(val nav: Nav, val times: Int = 1, val fromGoBack: Boolean = false) : Command()
     data class Volume(val up: Boolean, val steps: Int) : Command()
     object Mute : Command()
     data class ChannelStep(val up: Boolean) : Command()
@@ -22,6 +22,8 @@ sealed class Command {
     /** "I don't get that channel": never suggest it again. number == null means the last one suggested. */
     data class HideChannel(val number: String?) : Command()
     data class SwitchInput(val source: Source) : Command()
+    /** "Go back to TV" / "leave the Roku": return to live TV. */
+    object BackToTv : Command()
     data class Power(val on: Boolean) : Command()
     data class Listings(val question: String) : Command()
     data class Unknown(val text: String) : Command()
@@ -176,6 +178,7 @@ class CommandParser(private val channels: List<Channel>) {
         volume(s)?.let { return it }
         if (s.matches(Regex("^(mute|unmute|mute it|unmute it|mute the tv|mute the sound|sound off|sound on|be quiet|quiet|silence)$"))) return Command.Mute
 
+        if (s.matches(Regex("^(go back to (the )?tv|back to (the )?tv|leave (the )?roku|get off (the )?roku|exit (the )?roku|go back to what i was watching|back to what i was watching)$"))) return Command.BackToTv
         channelStep(s)?.let { return it }
         nav(s)?.let { return it }
 
