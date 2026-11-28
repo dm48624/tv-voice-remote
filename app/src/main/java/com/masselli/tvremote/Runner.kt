@@ -79,7 +79,10 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
         }
         is Command.Key -> nav(c)
         is Command.SwitchInput -> when (c.source) {
-            Source.ROKU -> { switchToRoku(force = true); "Switched to the Roku." }
+            Source.ROKU -> {
+                switchToRoku(force = true)
+                "Switching to the Roku. If the TV didn't change, turn on Anynet+ on the TV and 1-touch play on the Roku."
+            }
             Source.ANTENNA -> { ensureLiveTv(force = true); "Switched to live TV." }
         }
         is Command.Search -> if (c.onRoku) rokuSearch(c.query) else showSearch(c.query)
@@ -295,30 +298,19 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
 
     private fun switchToRoku(force: Boolean = false) {
         if (!force && prefs.mode == "roku") return
+        // Some Samsungs ignore the HDMI-input command, so do both: ask the TV for the Roku's
+        // HDMI port, and wake the Roku, which makes the TV switch to it when HDMI-CEC
+        // (Anynet+ on the TV, 1-touch play on the Roku) is on.
         val hdmi = prefs.rokuHdmi
+        var anyWorked = false
         if (hdmi.isNotEmpty()) {
-            tv.key("KEY_HDMI$hdmi")
-        } else {
-            // Waking the Roku makes the TV switch to it if Anynet+ (HDMI-CEC) is on.
-            roku.key("Home")
+            try { tv.key("KEY_HDMI$hdmi"); anyWorked = true } catch (_: TvException) {}
+        }
+        try { roku.key("Home"); anyWorked = true } catch (e: TvException) {
+            if (!anyWorked) throw e
         }
         prefs.mode = "roku"
         Thread.sleep(1500)
-    }
-
-    private fun samsungSearch(query: String, prefix: String = ""): String {
-        prefs.lastSearch = query
-        tv.runRecipe(prefs.samsungSearchKeys)
-        tv.typeText(query)
-        prefs.mode = "tv"
-        return prefix + "Searching the Samsung for $query. If it's not there, say: try the Roku."
-    }
-
-    private fun rokuSearch(query: String): String {
-        prefs.lastSearch = query
-        switchToRoku()
-        roku.search(query)
-        return "Searching the Roku for $query."
     }
 
     private fun go(target: String): String {
