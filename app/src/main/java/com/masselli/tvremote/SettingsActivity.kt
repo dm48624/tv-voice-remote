@@ -138,7 +138,7 @@ class SettingsActivity : Activity() {
         rokuHdmi = field(prefs.rokuHdmi, "blank, or 1-4", numeric = true); root.addView(rokuHdmi)
 
         root.addView(label("Buttons that open Samsung's search screen"))
-        root.addView(label("The app presses these to get to Search, then types what you asked for. Use remote button names separated by commas; *3 repeats a button 3 times; wait pauses a second. Example: HOME, wait, LEFT*12, RIGHT*1, ENTER", 15f, bold = false))
+        root.addView(label("The app presses these to get to Search, then types what you asked for. Use remote button names separated by commas; *3 repeats a button 3 times; wait pauses a second. Example: HOME, wait, LEFT*12, RIGHT*2, ENTER", 15f, bold = false))
         searchKeys = field(prefs.samsungSearchKeys, Prefs.DEFAULT_SEARCH_KEYS); root.addView(searchKeys)
         root.addView(button("Test Samsung search (looks for NCIS)") { testSamsungSearch() })
         root.addView(button("Reset search buttons to the default") { searchKeys.setText(Prefs.DEFAULT_SEARCH_KEYS) })

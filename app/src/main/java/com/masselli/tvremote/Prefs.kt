@@ -126,7 +126,7 @@ class Prefs(context: Context) {
         set(v) { p.edit().putBoolean("speak", v).apply() }
 
     companion object {
-        const val DEFAULT_SEARCH_KEYS = "HOME, wait, LEFT*12, RIGHT*1, ENTER, wait"
+        const val DEFAULT_SEARCH_KEYS = "HOME, wait, LEFT*12, RIGHT*2, ENTER, wait"
         val DEFAULT_CHANNELS = """
             # One channel per line:   number = name, another name, another name
             # Use the number you'd press on the remote (9.1 for channel 9-1).
