@@ -257,6 +257,16 @@ class SettingsActivity : Activity() {
         worker.execute {
             val found = try { Discovery.scan(this) } catch (e: Exception) { emptyList() }
             ui.post {
+                if (found.none { it.kind == "samsung" } && prefs.samsungIp.isNotEmpty()) {
+                    // Found nothing for the TV: check whether it's on the network but refusing.
+                    worker.execute {
+                        val refused = try {
+                            java.net.Socket().use { it.connect(java.net.InetSocketAddress(prefs.samsungIp, 8001), 3000) }
+                            false
+                        } catch (e: Exception) { SamsungTv.refused(e) }
+                        if (refused) ui.post { status.text = status.text.toString() + "\n\n" + SamsungTv.REFUSED_TIP }
+                    }
+                }
                 if (found.isEmpty()) {
                     status.text = "Didn't find anything. Make sure the TV is on and the tablet is on the same Wi-Fi, then try again. You can also type the addresses below."
                     return@post

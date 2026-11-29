@@ -18,6 +18,24 @@ import java.util.concurrent.TimeUnit
  * after that it hands back a token that we keep so it won't ask again.
  */
 class SamsungTv(private val prefs: Prefs) {
+    companion object {
+        /** The TV is on the network but its remote-control service has stopped (seen on the UN50TU700D). */
+        const val REFUSED_TIP = "The TV is turning the app away. On the TV, go to Settings, General, Network, " +
+            "Expert Settings, and turn the remote control setting (IP Remote) off, then back on. That restarts it."
+
+        /** True if the TV actively refused the connection, as opposed to not answering at all. */
+        fun refused(t: Throwable?): Boolean {
+            var e = t
+            while (e != null) {
+                val m = (e.message ?: "").lowercase()
+                if (e is java.net.ConnectException && ("refused" in m || "econnrefused" in m)) return true
+                if ("econnrefused" in m || "connection refused" in m) return true
+                e = e.cause
+            }
+            return false
+        }
+    }
+
     @Volatile private var ws: WebSocket? = null
     @Volatile private var connected = false
     @Volatile private var lastError: String? = null
@@ -74,7 +92,8 @@ class SamsungTv(private val prefs: Prefs) {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 connected = false
                 if (ws === webSocket) ws = null
-                if (lastError == null) lastError = "I couldn't reach the TV at $ip. Make sure it's on and the tablet is on the same Wi-Fi."
+                if (lastError == null) lastError = if (refused(t)) REFUSED_TIP
+                    else "I couldn't reach the TV at $ip. Make sure it's on and the tablet is on the same Wi-Fi."
                 latch.countDown()
             }
 
