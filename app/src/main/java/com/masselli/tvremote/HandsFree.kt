@@ -54,10 +54,14 @@ class HandsFree(
     }
 
     /** Let go of the microphone (for a command, or while the app isn't on screen). */
-    fun pause() = stopMic()
+    fun pause() {
+        paused = true
+        stopMic()
+    }
 
     /** Start waiting for the wake word again, if hands-free is on. */
     fun resume() {
+        paused = false
         if (enabled && model != null) listen()
     }
 
@@ -94,15 +98,16 @@ class HandsFree(
         override fun onError(exception: Exception?) {
             onStatus("Hands-free stopped: ${exception?.message ?: "microphone error"}")
             stopMic()
-            main.postDelayed({ resume() }, 2000)
+            main.postDelayed({ if (!paused) resume() }, 2000)
         }
-        override fun onTimeout() { stopMic(); resume() }
+        override fun onTimeout() { stopMic(); if (!paused) resume() }
     }
 
     private fun check(json: String?, key: String) {
         if (json.isNullOrEmpty() || service == null) return
         val text = try { JSONObject(json).optString(key) } catch (_: Exception) { return }
         if (Regex("\\b${Regex.escape(wakeWord)}\\b").containsMatchIn(text)) {
+            paused = true
             stopMic()
             main.post { onWake() }
         }

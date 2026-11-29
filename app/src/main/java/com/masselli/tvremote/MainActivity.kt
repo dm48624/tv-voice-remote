@@ -81,10 +81,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         updateMode()
         if (prefs.handsFree) setHandsFree(true)
+        ui.removeCallbacks(watchdog)
+        ui.postDelayed(watchdog, 4000)
     }
 
     override fun onPause() {
         // Never listen while the app isn't on screen.
+        ui.removeCallbacks(watchdog)
         if (::handsFree.isInitialized) handsFree.pause()
         super.onPause()
     }
@@ -112,8 +115,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && prefs.handsFree) handsFree.enable()
     }
 
+    private var beeper: ToneGenerator? = null
+
+    /** Every few seconds: if hands-free is on but nothing is listening, start listening again. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (prefs.handsFree && !listening && ::handsFree.isInitialized && handsFree.enabled && !handsFree.isListening
+                && !(tts?.isSpeaking ?: false) && System.currentTimeMillis() - lastCommandMs > 8000) {
+                handsFree.resume()
+            }
+            ui.postDelayed(this, 4000)
+        }
+    }
+    @Volatile private var lastCommandMs = 0L
+
     private fun onWakeWord() {
-        try { ToneGenerator(AudioManager.STREAM_MUSIC, 90).startTone(ToneGenerator.TONE_PROP_BEEP, 200) } catch (_: Exception) {}
+        lastCommandMs = System.currentTimeMillis()
+        try {
+            if (beeper == null) beeper = ToneGenerator(AudioManager.STREAM_MUSIC, 90)
+            beeper?.startTone(ToneGenerator.TONE_PROP_BEEP, 200)
+        } catch (_: Exception) {}
         heardView.text = "Yes? Say your command…"
         ui.postDelayed({ startListening() }, 350)
     }
@@ -125,6 +146,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         if (::handsFree.isInitialized) handsFree.destroy()
+        beeper?.release()
         recognizer?.destroy()
         tts?.shutdown()
         worker.shutdownNow()
