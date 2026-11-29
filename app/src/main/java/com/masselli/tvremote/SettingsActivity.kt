@@ -247,6 +247,11 @@ class SettingsActivity : Activity() {
             15f, bold = false
         ))
 
+        root.addView(label("Move settings to another device"))
+        root.addView(label("Copy settings puts them on the clipboard and lets you send them to yourself (email, text). On the other device, copy that text, then tap Paste settings. The Schedules Direct password isn't included; type it again there.", 15f, bold = false))
+        root.addView(button("Copy settings") { copySettings() })
+        root.addView(button("Paste settings") { pasteSettings() })
+
         root.addView(label("Version ${packageManager.getPackageInfo(packageName, 0).versionName}", 14f, bold = false))
 
         return ScrollView(this).apply { addView(root) }
@@ -440,6 +445,43 @@ class SettingsActivity : Activity() {
         channels.setText(kept.joinToString("\n"))
         save()
         status.text = "Removed $removed automatically added lines. Lines with names you typed yourself were kept. Tap \"Check my channel list\" to see what's left."
+    }
+
+    private fun copySettings() {
+        save()
+        val text = "TV Voice Remote settings (paste into the app's Settings > Paste settings):\n" + prefs.exportText()
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("TV Voice Remote settings", text))
+        status.text = "Settings copied. Choose where to send them, or just paste them on the other device."
+        val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "TV Voice Remote settings")
+            putExtra(android.content.Intent.EXTRA_TEXT, text)
+        }
+        startActivity(android.content.Intent.createChooser(share, "Send settings to…"))
+    }
+
+    private fun pasteSettings() {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        if (text.isBlank()) {
+            status.text = "The clipboard is empty. Copy the settings text first (long-press it in the email or message and choose Copy)."
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Replace this device's settings?")
+            .setMessage("This replaces the TV and Roku addresses, channel list and other settings on this device with the copied ones.")
+            .setPositiveButton("Replace") { _, _ ->
+                status.text = try {
+                    val n = prefs.importText(text)
+                    recreate()
+                    "Pasted $n settings. Now tap Pair with the TV, and type your Schedules Direct password and tap Connect."
+                } catch (e: TvException) {
+                    e.message ?: "Couldn't paste those settings."
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun checkListings() {

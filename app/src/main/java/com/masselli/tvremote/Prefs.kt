@@ -125,6 +125,47 @@ class Prefs(context: Context) {
         get() = p.getBoolean("speak", true)
         set(v) { p.edit().putBoolean("speak", v).apply() }
 
+    /**
+     * Settings as text, to move to another device. Leaves out the Schedules Direct password
+     * and the TV's pairing key on purpose.
+     */
+    fun exportText(): String {
+        val o = org.json.JSONObject()
+        o.put("tvVoiceRemoteSettings", 1)
+        for (k in listOf("samsungIp", "samsungMac", "rokuIp", "rokuHdmi", "channels", "hidden", "sdUser", "sdZip",
+                "samsungSearchKeys", "wakeWord")) {
+            if (p.contains(k)) o.put(k, p.getString(k, ""))
+        }
+        for (k in listOf("speak", "autoTune", "onlyMine", "muteForCommand")) if (p.contains(k)) o.put(k, p.getBoolean(k, true))
+        for (k in listOf("powerOffMethod", "powerOnMethod")) if (p.contains(k)) o.put(k, p.getInt(k, 0))
+        return o.toString(2)
+    }
+
+    /** Applies text from exportText(). Returns how many settings were applied. */
+    fun importText(text: String): Int {
+        val start = text.indexOf('{')
+        val end = text.lastIndexOf('}')
+        if (start < 0 || end <= start) throw TvException("That doesn't look like copied TV Voice Remote settings.")
+        val o = try { org.json.JSONObject(text.substring(start, end + 1)) } catch (e: Exception) {
+            throw TvException("That doesn't look like copied TV Voice Remote settings.")
+        }
+        if (!o.has("tvVoiceRemoteSettings")) throw TvException("That doesn't look like copied TV Voice Remote settings.")
+        val e = p.edit()
+        var n = 0
+        for (k in o.keys()) {
+            if (k == "tvVoiceRemoteSettings") continue
+            when (val v = o.get(k)) {
+                is Boolean -> { e.putBoolean(k, v); n++ }
+                is Int -> { e.putInt(k, v); n++ }
+                is String -> { e.putString(k, v); n++ }
+            }
+        }
+        // A new device must pair with the TV and log in to Schedules Direct itself.
+        e.remove("samsungToken").remove("sdToken").remove("sdLineup").putLong("sdHoldUntil", 0L).putString("sdLastError", "")
+        e.apply()
+        return n
+    }
+
     companion object {
         const val DEFAULT_SEARCH_KEYS = "HOME, wait, LEFT*12, RIGHT*2, ENTER, wait"
         val DEFAULT_CHANNELS = """
