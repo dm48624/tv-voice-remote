@@ -7,7 +7,10 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
+import android.view.WindowManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -43,6 +46,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var replyView: TextView
     private lateinit var modeButton: Button
     private lateinit var typed: EditText
+    private lateinit var handsFreeButton: Button
+    private lateinit var handsFreeStatus: TextView
+    private lateinit var handsFree: HandsFree
 
     private val navy = Color.parseColor("#1E3A5F")
     private val gold = Color.parseColor("#F5B841")
@@ -53,6 +59,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runner = Runner(prefs, filesDir)
         tts = TextToSpeech(this, this)
         setContentView(buildUi())
+        handsFree = HandsFree(this, prefs,
+            onWake = { onWakeWord() },
+            onStatus = { msg -> handsFreeStatus.text = msg; handsFreeStatus.visibility = if (msg.isEmpty()) View.GONE else View.VISIBLE })
 
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
@@ -71,9 +80,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onResume() {
         super.onResume()
         updateMode()
+        if (prefs.handsFree) setHandsFree(true)
+    }
+
+    override fun onPause() {
+        // Never listen while the app isn't on screen.
+        if (::handsFree.isInitialized) handsFree.pause()
+        super.onPause()
+    }
+
+    // ---------- hands-free ----------
+
+    private fun setHandsFree(on: Boolean) {
+        prefs.handsFree = on
+        handsFreeButton.text = if (on) "Hands-free: ON  (say \u201CRemote\u201D)" else "Hands-free: OFF  (tap to turn on)"
+        if (on) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
+                return
+            }
+            if (!listening) handsFree.enable()
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            handsFree.disable()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && prefs.handsFree) handsFree.enable()
+    }
+
+    private fun onWakeWord() {
+        try { ToneGenerator(AudioManager.STREAM_MUSIC, 90).startTone(ToneGenerator.TONE_PROP_BEEP, 200) } catch (_: Exception) {}
+        heardView.text = "Yes? Say your command…"
+        ui.postDelayed({ startListening() }, 350)
+    }
+
+    /** After a command (or a failed one), go back to waiting for the wake word. */
+    private fun resumeHandsFree(delayMs: Long = 600) {
+        if (prefs.handsFree) ui.postDelayed({ if (!listening) handsFree.resume() }, delayMs)
     }
 
     override fun onDestroy() {
+        if (::handsFree.isInitialized) handsFree.destroy()
         recognizer?.destroy()
         tts?.shutdown()
         worker.shutdownNow()
@@ -97,6 +148,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (listening) { r.stopListening(); return }
         tts?.stop()
+        if (::handsFree.isInitialized) handsFree.pause()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
@@ -131,13 +183,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "I need permission to use the microphone."
                 else -> "Voice recognition hiccup ($error). Tap and try again."
             }
+            resumeHandsFree()
         }
 
         override fun onResults(results: Bundle?) {
             listening = false
             micButton.text = MIC_LABEL
             val guesses = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-            if (guesses.isEmpty()) { heardView.text = "I didn't catch that."; return }
+            if (guesses.isEmpty()) { heardView.text = "I didn't catch that."; resumeHandsFree(); return }
             heardView.text = "“${guesses[0]}”"
             replyView.text = "…"
             worker.execute {
@@ -244,6 +297,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         micButton = button(MIC_LABEL, 30f, gold, navy) { startListening() }
         root.addView(micButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(130)).apply { topMargin = dp(16) })
+
+        handsFreeButton = button("", 20f, Color.parseColor("#DDE3EA"), navy) { setHandsFree(!prefs.handsFree) }
+        root.addView(handsFreeButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(60)).apply { topMargin = dp(10) })
+        handsFreeStatus = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(Color.DKGRAY)
+            visibility = View.GONE
+        }
+        root.addView(handsFreeStatus)
+        handsFreeButton.text = if (prefs.handsFree) "Hands-free: ON  (say \u201CRemote\u201D)" else "Hands-free: OFF  (tap to turn on)"
 
         heardView = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)

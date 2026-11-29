@@ -111,6 +111,12 @@ class Prefs(context: Context) {
     var lastWasTune: Boolean
         get() = p.getBoolean("lastWasTune", false)
         set(v) { p.edit().putBoolean("lastWasTune", v).apply() }
+    var wakeWord: String
+        get() = str("wakeWord", "remote")
+        set(v) { put("wakeWord", v.trim().lowercase()) }
+    var handsFree: Boolean
+        get() = p.getBoolean("handsFree", false)
+        set(v) { p.edit().putBoolean("handsFree", v).apply() }
     var speak: Boolean
         get() = p.getBoolean("speak", true)
         set(v) { p.edit().putBoolean("speak", v).apply() }

@@ -1,0 +1,170 @@
+package com.masselli.tvremote
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
+import java.io.File
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipInputStream
+
+/**
+ * Listens for the wake word ("Remote") using Vosk, a free speech recognizer that runs entirely on
+ * the tablet: nothing is sent anywhere while it waits. When it hears the word it stops listening
+ * (so the normal voice recognition can use the microphone) and calls onWake.
+ */
+class HandsFree(
+    private val context: Context,
+    private val prefs: Prefs,
+    private val onWake: () -> Unit,
+    private val onStatus: (String) -> Unit
+) {
+    companion object {
+        private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
+        private const val SAMPLE_RATE = 16000.0f
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private var model: Model? = null
+    private var recognizer: Recognizer? = null
+    private var service: SpeechService? = null
+    private var loading = false
+
+    /** True while the user has hands-free turned on (even during a command). */
+    @Volatile var enabled = false
+        private set
+
+    private val wakeWord get() = prefs.wakeWord.lowercase().trim().ifEmpty { "remote" }
+
+    fun enable() {
+        enabled = true
+        if (model == null) load() else listen()
+    }
+
+    fun disable() {
+        enabled = false
+        stopMic()
+        onStatus("")
+    }
+
+    /** Let go of the microphone (for a command, or while the app isn't on screen). */
+    fun pause() = stopMic()
+
+    /** Start waiting for the wake word again, if hands-free is on. */
+    fun resume() {
+        if (enabled && model != null) listen()
+    }
+
+    fun destroy() {
+        stopMic()
+        recognizer?.close(); recognizer = null
+        model?.close(); model = null
+    }
+
+    private fun stopMic() {
+        service?.let {
+            try { it.stop() } catch (_: Exception) {}
+            try { it.shutdown() } catch (_: Exception) {}
+        }
+        service = null
+    }
+
+    private fun listen() {
+        if (service != null || !enabled) return
+        val rec = recognizer ?: return
+        try {
+            rec.reset()
+            service = SpeechService(rec, SAMPLE_RATE).also { it.startListening(listener) }
+            onStatus("Hands-free is on. Say “${wakeWord.replaceFirstChar { it.uppercase() }}”, wait for the beep, then your command.")
+        } catch (e: Exception) {
+            onStatus("Hands-free couldn't use the microphone: ${e.message}")
+        }
+    }
+
+    private val listener = object : RecognitionListener {
+        override fun onPartialResult(hypothesis: String?) = check(hypothesis, "partial")
+        override fun onResult(hypothesis: String?) = check(hypothesis, "text")
+        override fun onFinalResult(hypothesis: String?) = check(hypothesis, "text")
+        override fun onError(exception: Exception?) {
+            onStatus("Hands-free stopped: ${exception?.message ?: "microphone error"}")
+            stopMic()
+            main.postDelayed({ resume() }, 2000)
+        }
+        override fun onTimeout() { stopMic(); resume() }
+    }
+
+    private fun check(json: String?, key: String) {
+        if (json.isNullOrEmpty() || service == null) return
+        val text = try { JSONObject(json).optString(key) } catch (_: Exception) { return }
+        if (Regex("\\b${Regex.escape(wakeWord)}\\b").containsMatchIn(text)) {
+            stopMic()
+            main.post { onWake() }
+        }
+    }
+
+    // ---------- the speech model (about 40 MB, downloaded once) ----------
+
+    private fun load() {
+        if (loading) return
+        loading = true
+        Thread {
+            try {
+                val dir = ensureModel()
+                val m = Model(dir.absolutePath)
+                // Only listen for the wake word; everything else counts as "unknown".
+                val r = Recognizer(m, SAMPLE_RATE, "[\"$wakeWord\", \"[unk]\"]")
+                model = m
+                recognizer = r
+                main.post { loading = false; if (enabled) listen() }
+            } catch (e: Exception) {
+                main.post {
+                    loading = false
+                    enabled = false
+                    onStatus("Hands-free couldn't start: ${e.message}")
+                }
+            }
+        }.start()
+    }
+
+    private fun findModelDir(root: File): File? {
+        if (!root.isDirectory) return null
+        if (File(root, "am").isDirectory || File(root, "conf").isDirectory) return root
+        return root.listFiles()?.firstNotNullOfOrNull { if (it.isDirectory) findModelDir(it) else null }
+    }
+
+    private fun ensureModel(): File {
+        val root = File(context.filesDir, "vosk")
+        findModelDir(root)?.let { return it }
+        root.deleteRecursively()
+        root.mkdirs()
+        main.post { onStatus("Getting hands-free ready: downloading the speech model (about 40 MB, one time only)…") }
+        val client = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).callTimeout(15, TimeUnit.MINUTES).build()
+        val zip = File(context.filesDir, "vosk-model.zip")
+        client.newCall(Request.Builder().url(MODEL_URL).build()).execute().use { r ->
+            if (!r.isSuccessful) throw TvException("the download failed (error ${r.code})")
+            val body = r.body ?: throw TvException("the download was empty")
+            body.byteStream().use { input -> zip.outputStream().use { input.copyTo(it) } }
+        }
+        main.post { onStatus("Getting hands-free ready: unpacking the speech model…") }
+        ZipInputStream(zip.inputStream().buffered()).use { zin ->
+            var entry = zin.nextEntry
+            while (entry != null) {
+                val out = File(root, entry.name)
+                if (!out.canonicalPath.startsWith(root.canonicalPath)) throw TvException("bad file in download")
+                if (entry.isDirectory) out.mkdirs() else {
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { zin.copyTo(it) }
+                }
+                entry = zin.nextEntry
+            }
+        }
+        zip.delete()
+        return findModelDir(root) ?: throw TvException("the speech model didn't unpack correctly")
+    }
+}
