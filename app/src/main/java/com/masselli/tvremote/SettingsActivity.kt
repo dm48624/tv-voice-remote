@@ -47,8 +47,11 @@ class SettingsActivity : Activity() {
         setContentView(buildUi())
     }
 
+    /** Set after pasting settings, so the old values on screen aren't saved over them. */
+    private var skipSave = false
+
     override fun onPause() {
-        save()
+        if (!skipSave) save()
         super.onPause()
     }
 
@@ -472,12 +475,15 @@ class SettingsActivity : Activity() {
             .setTitle("Replace this device's settings?")
             .setMessage("This replaces the TV and Roku addresses, channel list and other settings on this device with the copied ones.")
             .setPositiveButton("Replace") { _, _ ->
-                status.text = try {
+                try {
                     val n = prefs.importText(text)
+                    skipSave = true
+                    android.widget.Toast.makeText(this,
+                        "Pasted $n settings. Now tap Pair with the TV, then type your Schedules Direct password and tap Connect.",
+                        android.widget.Toast.LENGTH_LONG).show()
                     recreate()
-                    "Pasted $n settings. Now tap Pair with the TV, and type your Schedules Direct password and tap Connect."
                 } catch (e: TvException) {
-                    e.message ?: "Couldn't paste those settings."
+                    status.text = e.message ?: "Couldn't paste those settings."
                 }
             }
             .setNegativeButton("Cancel", null)
