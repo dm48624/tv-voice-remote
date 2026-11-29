@@ -79,15 +79,24 @@ class HandsFree(
         service = null
     }
 
+    /** True while waiting for the wake word. */
+    val isListening get() = service != null
+
+    /** While true (a command is being heard), don't grab the microphone. */
+    @Volatile var paused = false
+
     private fun listen() {
-        if (service != null || !enabled) return
+        if (service != null || !enabled || paused) return
         val rec = recognizer ?: return
         try {
             rec.reset()
             service = SpeechService(rec, SAMPLE_RATE).also { it.startListening(listener) }
-            onStatus("Hands-free is on. Say “${wakeWord.replaceFirstChar { it.uppercase() }}”, wait for the beep, then your command.")
+            onStatus("Hands-free is on. Say \u201C" + wakeWord.replaceFirstChar { it.uppercase() } + "\u201D, wait for the beep, then your command.")
         } catch (e: Exception) {
-            onStatus("Hands-free couldn't use the microphone: ${e.message}")
+            // Usually the microphone is still busy finishing the last command: try again shortly.
+            service = null
+            onStatus("Hands-free is waiting for the microphone…")
+            main.postDelayed({ resume() }, 1500)
         }
     }
 
