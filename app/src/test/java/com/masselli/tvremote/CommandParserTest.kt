@@ -67,7 +67,11 @@ class CommandParserTest {
         assertEquals(Command.Search("ncis", onRoku = true), p.parse("search Roku for NCIS"))
         assertEquals(Command.SearchRokuAgain, p.parse("search Roku instead"))
         assertEquals(Command.Search("the price is right"), p.parse("search for the price is right"))
-        assertEquals(Command.Go("paramount plus"), p.parse("open Paramount+"))
+        assertEquals(Command.OpenApp("paramount plus"), p.parse("open Paramount+"))
+        assertEquals(Command.OpenApp("pbs"), p.parse("open PBS"))
+        assertEquals(Command.OpenApp("pbs"), p.parse("go to the PBS app"))
+        assertEquals(Command.OpenApp("discovery plus"), p.parse("Discovery Plus app"))
+        assertEquals("19.1", tune("go to PBS"))
         assertEquals(Command.Go("paramount plus"), p.parse("put on paramount plus"))
     }
 

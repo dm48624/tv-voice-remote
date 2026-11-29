@@ -108,6 +108,7 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
             if (q.isEmpty()) "What should I look for? Say something like: find NCIS on the Roku." else rokuSearch(q)
         }
         is Command.Go -> go(c.target)
+        is Command.OpenApp -> openApp(c.name)
         is Command.Power -> power(c.on)
         is Command.Listings -> listingsAnswer(c.question)
         is Command.HideChannel -> {
@@ -360,6 +361,20 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
         switchToRoku()
         roku.search(query)
         return "Searching the Roku for $query."
+    }
+
+    /** Open a Roku app by name; if none matches, treat it like "put on ___". */
+    private fun openApp(name: String): String {
+        val apps = try { roku.apps() } catch (e: TvException) { return e.message ?: "I couldn't reach the Roku." }
+        val t = Text.core(Text.normalize(name))
+        val match = apps.filter { (_, n) ->
+            val a = Text.core(Text.normalize(n))
+            a.isNotEmpty() && (a == t || a.startsWith("$t ") || t.startsWith("$a ") || " $a ".contains(" $t "))
+        }.minByOrNull { it.second.length }
+            ?: return "I don't see an app called $name on the Roku. " + go(name)
+        switchToRoku(force = true)
+        roku.launch(match.first)
+        return "Opening ${match.second}."
     }
 
     private fun go(target: String): String {

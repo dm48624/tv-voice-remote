@@ -14,6 +14,8 @@ sealed class Command {
     data class Tune(val number: String, val name: String?, val partial: String? = null) : Command()
     /** "Put on X" where X isn't a channel: open a Roku app named X, or search for X. */
     data class Go(val target: String) : Command()
+    /** "Open Paramount Plus" / "PBS app": a Roku app, even if a channel has the same name. */
+    data class OpenApp(val name: String) : Command()
     data class Search(val query: String, val onRoku: Boolean = false) : Command()
     /** "Try the Roku": repeat the last search on the Roku. */
     object SearchRokuAgain : Command()
@@ -150,7 +152,8 @@ class CommandParser(private val channels: List<Channel>) {
 
         private val FIND = Regex("^(search roku for|search the roku for|find|search for|search|look for|look up|where can i watch|where can i find|where can i see|where is|i want to find|find me)\\s+(.+)$")
         private val ROKU_AGAIN = Regex("^(try|search|check|look on|search on|look at|use) (the )?roku( instead| too| now)?$|^(try|search) on (the )?roku$|^not there$|^try somewhere else$")
-        private val GO = Regex("^(go to|put on|turn to|switch to|switch over to|change to|tune to|change the channel to|change channel to|go to channel|i want to watch|lets watch|let me watch|can we watch|watch|play|open up|open|launch|start|bring up|show me|show|turn on|switch on|channel|put it on|put)\\s+(.+)$")
+        private val OPEN = Regex("^(open up|open|launch|start|start up|go to the|put on the|switch to the|bring up the)\\s+(.+?)\\s+app$|^(open up|open|launch|start up|start)\\s+(.+)$")
+        private val GO = Regex("^(go to|put on|turn to|switch to|switch over to|change to|tune to|change the channel to|change channel to|go to channel|i want to watch|lets watch|let me watch|can we watch|watch|play|bring up|show me|show|turn on|switch on|channel|put it on|put)\\s+(.+)$")
     }
 
     fun parse(raw: String): Command {
@@ -190,6 +193,11 @@ class CommandParser(private val channels: List<Channel>) {
             val q = raw2.replace(Regex("\\s+on (the )?(roku|tv|television)$"), "").trim()
             return resolve(cleanTarget(q)) ?: Command.Search(q, onRoku)
         }
+        OPEN.matchEntire(s)?.let { m ->
+            val name = (m.groupValues[2].ifEmpty { m.groupValues[4] }).removeSuffix(" app").replace(Regex("^(the|my)\\s+"), "").trim()
+            if (name.isNotEmpty()) return Command.OpenApp(name)
+        }
+        Regex("^(?:the\\s+)?(.+?)\\s+app$").matchEntire(s)?.let { return Command.OpenApp(it.groupValues[1]) }
         GO.matchEntire(s)?.let { m ->
             val t = cleanTarget(m.groupValues[2])
             return resolve(t) ?: Command.Go(t)
