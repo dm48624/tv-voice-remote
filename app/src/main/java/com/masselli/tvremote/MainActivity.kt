@@ -129,8 +129,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
     @Volatile private var lastCommandMs = 0L
 
+    /** True while the app has muted the TV for a hands-free command. */
+    @Volatile private var mutedForCommand = false
+
+    private fun unmuteIfWeMuted() {
+        if (!mutedForCommand) return
+        mutedForCommand = false
+        worker.execute { runner.run(Command.Mute) }
+    }
+
     private fun onWakeWord() {
         lastCommandMs = System.currentTimeMillis()
+        if (prefs.muteForCommand && !mutedForCommand) {
+            mutedForCommand = true
+            worker.execute { runner.run(Command.Mute) }
+        }
         try {
             if (beeper == null) beeper = ToneGenerator(AudioManager.STREAM_MUSIC, 90)
             beeper?.startTone(ToneGenerator.TONE_PROP_BEEP, 200)
@@ -205,6 +218,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "I need permission to use the microphone."
                 else -> "Voice recognition hiccup ($error). Tap and try again."
             }
+            unmuteIfWeMuted()
             resumeHandsFree()
         }
 
@@ -212,10 +226,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             listening = false
             micButton.text = MIC_LABEL
             val guesses = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-            if (guesses.isEmpty()) { heardView.text = "I didn't catch that."; resumeHandsFree(); return }
+            if (guesses.isEmpty()) { heardView.text = "I didn't catch that."; unmuteIfWeMuted(); resumeHandsFree(); return }
             heardView.text = "“${guesses[0]}”"
             replyView.text = "…"
+            val wasMuted = mutedForCommand
+            mutedForCommand = false
             worker.execute {
+                if (wasMuted) {
+                    val cmd = runner.parser().parse(guesses.firstOrNull { runner.parser().parse(it) !is Command.Unknown } ?: guesses[0])
+                    // Unmute first so the TV is back to normal, unless the command was about mute or power.
+                    if (cmd !is Command.Mute && cmd !is Command.Power) runner.run(Command.Mute)
+                }
                 val (heard, reply) = runner.handleSpeech(guesses)
                 ui.post {
                     heardView.text = "“$heard”"

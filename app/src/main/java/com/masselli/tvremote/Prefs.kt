@@ -114,6 +114,10 @@ class Prefs(context: Context) {
     var wakeWord: String
         get() = str("wakeWord", "remote")
         set(v) { put("wakeWord", v.trim().lowercase()) }
+    /** Mute the TV between the wake word and the end of the command, so the command is heard clearly. */
+    var muteForCommand: Boolean
+        get() = p.getBoolean("muteForCommand", true)
+        set(v) { p.edit().putBoolean("muteForCommand", v).apply() }
     var handsFree: Boolean
         get() = p.getBoolean("handsFree", false)
         set(v) { p.edit().putBoolean("handsFree", v).apply() }

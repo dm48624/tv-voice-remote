@@ -30,6 +30,7 @@ class SettingsActivity : Activity() {
     private lateinit var channels: EditText
     private lateinit var speak: CheckBox
     private lateinit var autoTune: CheckBox
+    private lateinit var muteForCommand: CheckBox
     private lateinit var sdUser: EditText
     private lateinit var sdPass: EditText
     private lateinit var sdZip: EditText
@@ -64,6 +65,7 @@ class SettingsActivity : Activity() {
         prefs.channelsText = channels.text.toString()
         prefs.speak = speak.isChecked
         prefs.autoTune = autoTune.isChecked
+        prefs.muteForCommand = muteForCommand.isChecked
         val user = sdUser.text.toString().trim()
         if (user != prefs.sdUser) { prefs.sdToken = ""; prefs.sdLineup = "" }
         prefs.sdUser = user
@@ -153,6 +155,12 @@ class SettingsActivity : Activity() {
             isChecked = prefs.autoTune
         }
         root.addView(autoTune)
+        muteForCommand = CheckBox(this).apply {
+            text = "Hands-free: mute the TV while I say a command"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            isChecked = prefs.muteForCommand
+        }
+        root.addView(muteForCommand)
         root.addView(button("Check the TV listings") { checkListings() })
 
         root.addView(label("Look up a show in the listings", 16f))
