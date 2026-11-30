@@ -101,9 +101,10 @@ class HandsFree(
     }
 
     private val listener = object : RecognitionListener {
-        override fun onPartialResult(hypothesis: String?) = check(hypothesis, "partial")
-        override fun onResult(hypothesis: String?) = check(hypothesis, "text")
-        override fun onFinalResult(hypothesis: String?) = check(hypothesis, "text")
+        // Only finished phrases count; partial guesses were too eager.
+        override fun onPartialResult(hypothesis: String?) {}
+        override fun onResult(hypothesis: String?) = check(hypothesis)
+        override fun onFinalResult(hypothesis: String?) = check(hypothesis)
         override fun onError(exception: Exception?) {
             onStatus("Hands-free stopped: ${exception?.message ?: "microphone error"}")
             stopMic()
@@ -112,14 +113,22 @@ class HandsFree(
         override fun onTimeout() { stopMic(); if (!paused) resume() }
     }
 
-    private fun check(json: String?, key: String) {
+    /**
+     * Wake only when the wake word was said on its own (or with at most one other short word,
+     * like "hey remote"), and the recognizer is confident about it. A TV line such as
+     * "where's the remote" doesn't count.
+     */
+    private fun check(json: String?) {
         if (json.isNullOrEmpty() || service == null) return
-        val text = try { JSONObject(json).optString(key) } catch (_: Exception) { return }
-        if (Regex("\\b${Regex.escape(wakeWord)}\\b").containsMatchIn(text)) {
-            paused = true
-            stopMic()
-            main.post { onWake() }
-        }
+        val o = try { JSONObject(json) } catch (_: Exception) { return }
+        val words = o.optJSONArray("result") ?: return
+        val list = (0 until words.length()).mapNotNull { words.optJSONObject(it) }
+        if (list.isEmpty() || list.size > 2) return
+        val hit = list.firstOrNull { it.optString("word") == wakeWord } ?: return
+        if (hit.optDouble("conf", 0.0) < 0.85) return
+        paused = true
+        stopMic()
+        main.post { onWake() }
     }
 
     // ---------- the speech model (about 40 MB, downloaded once) ----------
@@ -131,8 +140,9 @@ class HandsFree(
             try {
                 val dir = ensureModel()
                 val m = Model(dir.absolutePath)
-                // Only listen for the wake word; everything else counts as "unknown".
-                val r = Recognizer(m, SAMPLE_RATE, "[\"$wakeWord\", \"[unk]\"]")
+                // Recognize ordinary speech (so other words aren't forced into "remote"),
+                // with per-word confidence so we can insist on a clear "remote".
+                val r = Recognizer(m, SAMPLE_RATE).apply { setWords(true) }
                 model = m
                 recognizer = r
                 main.post { loading = false; if (enabled) listen() }
