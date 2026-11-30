@@ -124,7 +124,12 @@ class Runner(private val prefs: Prefs, filesDir: java.io.File) {
     }
 
     private fun tuneTo(number: String) {
-        ensureLiveTv()
+        // Always press TV first: it gets out of search screens and menus, so the digits
+        // can't end up typed somewhere else. Shorter wait if we think we're already on live TV.
+        val wasTv = prefs.mode == "tv"
+        tv.key("KEY_TV")
+        prefs.mode = "tv"
+        Thread.sleep(if (wasTv) 1200 else 2500)
         typeChannel(number)
         if (prefs.chanCurrent != number) {
             if (prefs.chanCurrent.isNotEmpty()) prefs.chanPrevious = prefs.chanCurrent

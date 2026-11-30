@@ -110,6 +110,8 @@ class SamsungTv(private val prefs: Prefs) {
             ws = null
             throw TvException(lastError ?: "The TV didn't answer. If a box popped up on the TV asking to allow access, choose Allow and try again.")
         }
+        // The TV tends to drop keypresses that arrive right after a new connection.
+        Thread.sleep(700)
     }
 
     fun key(k: String) {
