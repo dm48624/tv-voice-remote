@@ -304,6 +304,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(fg)
             background = rounded(bg)
             minHeight = dp(64)
+            // Keep labels on one line; shrink the text a bit if the button is narrow.
+            maxLines = 1
+            setPadding(dp(4), paddingTop, dp(4), paddingBottom)
+            if (Build.VERSION.SDK_INT >= 26) {
+                setAutoSizeTextTypeUniformWithConfiguration(12, textSp.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
+            }
             setOnClickListener { onClick() }
         }
 
@@ -410,8 +416,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             button("Back") { runCommand(Command.Key(Nav.BACK)) },
             button("Exit", bg = Color.parseColor("#5A6B7F")) { runCommand(Command.Key(Nav.EXIT)) },
             button("Home") { runCommand(Command.Key(Nav.HOME)) },
-            button("Guide") { runCommand(Command.Key(Nav.GUIDE)) },
-            button("Info") { runCommand(Command.Key(Nav.INFO)) }
+            button("Guide") { runCommand(Command.Key(Nav.GUIDE)) }
         ))
         root.addView(row(
             button("⏪", 26f) { runCommand(Command.Key(Nav.REWIND)) },
@@ -422,7 +427,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(row(
             button("Live TV") { runCommand(Command.SwitchInput(Source.ANTENNA)) },
             button("Roku") { runCommand(Command.SwitchInput(Source.ROKU)) },
-            button("Captions") { runCommand(Command.Key(Nav.CAPTIONS)) }
+            button("Info") { runCommand(Command.Key(Nav.INFO)) },
+            button("CC") { runCommand(Command.Key(Nav.CAPTIONS)) }
         ))
 
         updateMode()
