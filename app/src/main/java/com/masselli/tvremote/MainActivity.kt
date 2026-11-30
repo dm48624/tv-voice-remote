@@ -408,6 +408,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(row(spacer(), button("▼", 28f) { runCommand(Command.Key(Nav.DOWN)) }, spacer()))
         root.addView(row(
             button("Back") { runCommand(Command.Key(Nav.BACK)) },
+            button("Exit", bg = Color.parseColor("#5A6B7F")) { runCommand(Command.Key(Nav.EXIT)) },
             button("Home") { runCommand(Command.Key(Nav.HOME)) },
             button("Guide") { runCommand(Command.Key(Nav.GUIDE)) },
             button("Info") { runCommand(Command.Key(Nav.INFO)) }
